@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online Exam System</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f4f4f4; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        .question { margin-bottom: 20px; padding: 10px; border: 1px solid #ddd; border-radius: 5px; }
+        .options { margin-left: 20px; }
+        button { padding: 10px 15px; margin: 5px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        #timer { color: red; font-weight: bold; text-align: center; }
+        .hidden { display: none; }
+        @media (max-width: 600px) { .container { padding: 10px; } button { width: 100%; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Online Examination System</h1>
+        
+        <!-- Login Section -->
+        <div id="login">
+            <h2>Login</h2>
+            <input type="text" id="username" placeholder="Enter your name" required>
+            <button onclick="startExam()">Start Exam</button>
+        </div>
+        
+        <!-- Exam Section -->
+        <div id="exam" class="hidden">
+            <h2>Exam</h2>
+            <div id="timer">Time Left: 30:00</div>
+            <div id="question-container"></div>
+            <button onclick="previousQuestion()">Previous</button>
+            <button onclick="nextQuestion()">Next</button>
+            <button onclick="reviewExam()">Review</button>
+            <button onclick="submitExam()">Submit</button>
+        </div>
+        
+        <!-- Review Section -->
+        <div id="review" class="hidden">
+            <h2>Review Answers</h2>
+            <div id="review-container"></div>
+            <button onclick="backToExam()">Back to Exam</button>
+            <button onclick="submitExam()">Submit</button>
+        </div>
+        
+        <!-- Results Section -->
+        <div id="results" class="hidden">
+            <h2>Results</h2>
+            <p id="score"></p>
+            <p id="details"></p>
+            <button onclick="restartExam()">Restart</button>
+        </div>
+    </div>
+
+    <script>
+        // Sample questions (add more as needed)
+        const questions = [
+            { question: "What is 2 + 2?", options: ["3", "4", "5"], answer: 1 },
+            { question: "Capital of France?", options: ["London", "Paris", "Berlin"], answer: 1 },
+            { question: "What is the color of the sky?", options: ["Blue", "Green", "Red"], answer: 0 },
+        ];
+        
+        let currentQuestion = 0;
+        let answers = [];
+        let timeLeft = 1800; // 30 minutes in seconds
+        let timerInterval;
+        let username = '';
+
+        // Load progress from localStorage
+        function loadProgress() {
+            const saved = localStorage.getItem('examProgress');
+            if (saved) {
+                const data = JSON.parse(saved);
+                answers = data.answers || [];
+                currentQuestion = data.currentQuestion || 0;
+                timeLeft = data.timeLeft || 1800;
+                username = data.username || '';
+            }
+        }
+
+        function saveProgress() {
+            localStorage.setItem('examProgress', JSON.stringify({ answers, currentQuestion, timeLeft, username }));
+        }
+
+        function startExam() {
+            username = document.getElementById('username').value;
+            if (!username) return alert('Enter your name');
+            loadProgress();
+            if (!answers.length) answers = new Array(questions.length).fill(undefined);
+            document.getElementById('login').classList.add('hidden');
+            document.getElementById('exam').classList.remove('hidden');
+            displayQuestion();
+            startTimer();
+        }
+
+        function displayQuestion() {
+            const q = questions[currentQuestion];
+            document.getElementById('question-container').innerHTML = `
+                <div class="question">
+                    <p>${currentQuestion + 1}. ${q.question}</p>
+                    <div class="options">
+                        ${q.options.map((opt, i) => `<label><input type="radio" name="answer" value="${i}" ${answers[currentQuestion] === i ? 'checked' : ''}> ${opt}</label><br>`).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function nextQuestion() {
+            saveAnswer();
+            if (currentQuestion < questions.length - 1) {
+                currentQuestion++;
+                displayQuestion();
+            }
+        }
+
+        function previousQuestion() {
+            saveAnswer();
+            if (currentQuestion > 0) {
+                currentQuestion--;
+                displayQuestion();
+            }
+        }
+
+        function saveAnswer() {
+            const selected = document.querySelector('input[name="answer"]:checked');
+            answers[currentQuestion] = selected ? parseInt(selected.value) : undefined;
+            saveProgress();
+        }
+
+        function reviewExam() {
+            saveAnswer();
+            document.getElementById('exam').classList.add('hidden');
+            document.getElementById('review').classList.remove('hidden');
+            document.getElementById('review-container').innerHTML = questions.map((q, i) => `
+                <div class="question">
+                    <p>${i + 1}. ${q.question}</p>
+                    <p>Your answer: ${answers[i] !== undefined ? q.options[answers[i]] : 'Not answered'}</p>
+                    <p>Correct: ${q.options[q.answer]}</p>
+                </div>
+            `).join('');
+        }
+
+        function backToExam() {
+            document.getElementById('review').classList.add('hidden');
+            document.getElementById('exam').classList.remove('hidden');
+            displayQuestion();
+        }
+
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                const minutes = Math.floor(timeLeft / 60);
+                const seconds = timeLeft % 60;
+                document.getElementById('timer').textContent = `Time Left: ${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+                saveProgress();
+                if (timeLeft <= 0) submitExam();
+            }, 1000);
+        }
+
+        function submitExam() {
+            clearInterval(timerInterval);
+            saveAnswer();
+            let score = 0;
+            let details = '';
+            questions.forEach((q, i) => {
+                const correct = answers[i] === q.answer;
+                if (correct) score++;
+                details += `Q${i+1}: ${correct ? 'Correct' : 'Incorrect'}<br>`;
+            });
+            document.getElementById('score').textContent = `Score: ${score}/${questions.length}`;
+            document.getElementById('details').innerHTML = details;
+            document.getElementById('exam').classList.add('hidden');
+            document.getElementById('review').classList.add('hidden');
+            document.getElementById('results').classList.remove('hidden');
+            localStorage.removeItem('examProgress'); // Clear after submission
+        }
+
+        function restartExam() {
+            location.reload(); // Simple restart
+        }
+    </script>
+</body>
+</html>
